@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>運勢ボール占い（日本語版）</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  @keyframes ballShake {
+    0%   { transform: translate(0, 0) rotate(0deg); }
+    20%  { transform: translate(-14px, -8px) rotate(-12deg); }
+    40%  { transform: translate(16px, 6px) rotate(14deg); }
+    60%  { transform: translate(-12px, 10px) rotate(-10deg); }
+    80%  { transform: translate(10px, -6px) rotate(8deg); }
+    100% { transform: translate(0, 0) rotate(0deg); }
+  }
+  .shake { animation: ballShake 0.8s cubic-bezier(.4,.0,.2,1); }
+  @keyframes textFade {
+    0%   { opacity: 0; transform: scale(0.7); }
+    50%  { opacity: 0; }
+    100% { opacity: 1; transform: scale(1); }
+  }
+  .text-reveal { animation: textFade 1.0s ease-out both; }
+  .ball-svg { filter: drop-shadow(0 8px 16px rgba(0,0,0,0.35)); }
+</style>
+</head>
+<body class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-slate-100 min-h-screen">
+<div class="max-w-3xl mx-auto p-4">
+  <header class="mb-3">
+    <h1 class="text-2xl md:text-3xl font-bold text-indigo-200">運勢ボール占い（日本語版）</h1>
+    <div class="bg-amber-900/40 border-l-4 border-amber-400 p-3 mt-2 text-xs text-amber-100 rounded">
+      <strong>注記:</strong> 本アプリは<strong>娯楽用途</strong>です。占い結果は<strong>機械生成（疑似乱数）</strong>であり、<strong>科学的根拠はありません</strong>。重要な意思決定には用いないでください。
+    </div>
+  </header>
+
+  <section aria-labelledby="ask-h" class="bg-slate-800/70 rounded-lg p-4 mb-4">
+    <h2 id="ask-h" class="text-lg font-semibold mb-3 text-indigo-200">質問を入力</h2>
+    <textarea id="question" rows="2" maxlength="120" placeholder="例: 今日の運勢は？" class="w-full bg-slate-900 border border-slate-700 rounded p-2 text-sm" aria-label="質問入力"></textarea>
+    <div class="flex flex-wrap gap-2 mt-3">
+      <button id="askBtn" class="bg-indigo-500 hover:bg-indigo-400 text-white rounded px-4 py-1 text-sm font-bold">ボールを振る</button>
+      <button id="clearBtn" class="bg-slate-600 hover:bg-slate-500 rounded px-3 py-1 text-sm">クリア</button>
+    </div>
+    <div class="mt-3">
+      <h3 class="text-xs font-semibold text-indigo-300 mb-1">プリセット質問</h3>
+      <div id="presets" class="flex flex-wrap gap-2"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="ball-h" class="bg-slate-800/70 rounded-lg p-6 mb-4 flex flex-col items-center">
+    <h2 id="ball-h" class="sr-only">運勢ボール</h2>
+    <div id="ballWrap" class="ball-svg">
+      <svg width="220" height="220" viewBox="0 0 220 220" aria-hidden="true">
+        <defs>
+          <radialGradient id="ballGrad" cx="38%" cy="32%" r="65%">
+            <stop offset="0%" stop-color="#3f3f46"/>
+            <stop offset="60%" stop-color="#0f0f12"/>
+            <stop offset="100%" stop-color="#000000"/>
+          </radialGradient>
+          <radialGradient id="windowGrad" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="#1e1b4b"/>
+            <stop offset="100%" stop-color="#0c0a1c"/>
+          </radialGradient>
+        </defs>
+        <circle cx="110" cy="110" r="104" fill="url(#ballGrad)" stroke="#1f1f23" stroke-width="2"/>
+        <ellipse cx="78" cy="68" rx="34" ry="20" fill="#52525b" opacity="0.35"/>
+        <circle cx="110" cy="120" r="62" fill="url(#windowGrad)" stroke="#312e81" stroke-width="2"/>
+        <polygon id="triWindow" points="110,75 165,165 55,165" fill="#1e1b4b" stroke="#4338ca" stroke-width="1.5"/>
+        <foreignObject x="55" y="78" width="110" height="90">
+          <div xmlns="http://www.w3.org/1999/xhtml" id="ballText" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;color:#c7d2fe;font-weight:bold;font-size:13px;font-family:sans-serif;line-height:1.25;padding:4px;box-sizing:border-box;">
+            ?
+          </div>
+        </foreignObject>
+      </svg>
+    </div>
+    <p id="resultTone" class="mt-3 text-sm text-indigo-300" aria-live="polite"></p>
+  </section>
+
+  <section aria-labelledby="hist-h" class="bg-slate-800/70 rounded-lg p-4 mb-4">
+    <div class="flex justify-between items-center mb-2">
+      <h2 id="hist-h" class="text-lg font-semibold text-indigo-200">履歴 (<span id="histCount">0</span>/30)</h2>
+      <button id="clearHist" class="text-xs bg-rose-600 hover:bg-rose-500 rounded px-2 py-1">履歴クリア</button>
+    </div>
+    <ul id="histList" class="space-y-1 text-sm max-h-64 overflow-y-auto pr-1"></ul>
+  </section>
+
+  <section aria-labelledby="fav-h" class="bg-slate-800/70 rounded-lg p-4 mb-4">
+    <div class="flex justify-between items-center mb-2">
+      <h2 id="fav-h" class="text-lg font-semibold text-indigo-200">お気に入り (<span id="favCount">0</span>/10)</h2>
+      <button id="clearFav" class="text-xs bg-rose-600 hover:bg-rose-500 rounded px-2 py-1">お気に入りクリア</button>
+    </div>
+    <ul id="favList" class="space-y-1 text-sm max-h-64 overflow-y-auto pr-1"></ul>
+  </section>
+
+  <footer class="text-xs text-slate-500 mt-6 mb-4">
+    娯楽用途 / 機械生成 / 科学的根拠なし / 全てローカル処理 / 商標ゼロ。
+  </footer>
+</div>
+
+<script>
+(() => {
+  'use strict';
+  const STORAGE = 'magic8-ball-jp-v1';
+
+  // 20 種類の返答（10 肯定 / 5 中立 / 5 否定）
+  const RESPONSES = [
+    // 肯定 10
+    { text: 'まちがいなく そうです', tone: 'pos' },
+    { text: 'はい きっと そう', tone: 'pos' },
+    { text: '見通しは 明るい', tone: 'pos' },
+    { text: 'よい兆し が ある', tone: 'pos' },
+    { text: 'うまく ゆくでしょう', tone: 'pos' },
+    { text: '前向きに 進めて よい', tone: 'pos' },
+    { text: '答えは イエス', tone: 'pos' },
+    { text: '信じれば かなう', tone: 'pos' },
+    { text: '時が 味方します', tone: 'pos' },
+    { text: '今は 行動すべき', tone: 'pos' },
+    // 中立 5
+    { text: 'はっきり しません', tone: 'neu' },
+    { text: 'もう一度 きいて', tone: 'neu' },
+    { text: 'いまは 答えにくい', tone: 'neu' },
+    { text: '心を しずめて 再考', tone: 'neu' },
+    { text: '視点を 変えて みよ', tone: 'neu' },
+    // 否定 5
+    { text: '答えは ノー', tone: 'neg' },
+    { text: '見通しは 暗い', tone: 'neg' },
+    { text: '今は 控えるべき', tone: 'neg' },
+    { text: 'やめておきなさい', tone: 'neg' },
+    { text: '別の道 を 探せ', tone: 'neg' },
+  ];
+
+  // プリセット質問 5 種（中立的・誰でも使える質問）
+  const PRESETS = [
+    '今日の運勢は？',
+    '今のタイミングは適切？',
+    '前に進むべき？',
+    'この選択でよい？',
+    '新しいことを始めるべき？',
+  ];
+
+  const state = loadState();
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE);
+      if (raw) {
+        const s = JSON.parse(raw);
+        if (s && typeof s === 'object') return Object.assign(defaultState(), s);
+      }
+    } catch (e) { /* ignore */ }
+    return defaultState();
+  }
+  function defaultState() {
+    return { history: [], favorites: [] };
+  }
+  function saveState() {
+    try { localStorage.setItem(STORAGE, JSON.stringify(state)); } catch (e) {}
+  }
+
+  const ballWrap = document.getElementById('ballWrap');
+  const ballText = document.getElementById('ballText');
+  const resultTone = document.getElementById('resultTone');
+
+  function setBall(textStr, tone) {
+    ballText.classList.remove('text-reveal');
+    void ballText.offsetWidth;
+    ballText.textContent = textStr;
+    ballText.classList.add('text-reveal');
+    const color = tone === 'pos' ? '#a7f3d0' : tone === 'neg' ? '#fca5a5' : '#fde68a';
+    ballText.style.color = color;
+    const label = tone === 'pos' ? '肯定的' : tone === 'neg' ? '否定的' : '中立的';
+    resultTone.textContent = `トーン: ${label}`;
+  }
+
+  function ask() {
+    const q = document.getElementById('question').value.trim();
+    if (!q) {
+      alert('質問を入力してください。');
+      return;
+    }
+    ballWrap.classList.remove('shake');
+    void ballWrap.offsetWidth;
+    ballWrap.classList.add('shake');
+    setTimeout(() => {
+      const r = RESPONSES[Math.floor(Math.random() * RESPONSES.length)];
+      setBall(r.text, r.tone);
+      state.history.unshift({
+        ts: new Date().toISOString(),
+        q,
+        a: r.text,
+        tone: r.tone,
+      });
+      if (state.history.length > 30) state.history.length = 30;
+      saveState();
+      renderHistory();
+    }, 800);
+  }
+
+  function renderHistory() {
+    document.getElementById('histCount').textContent = state.history.length;
+    const ul = document.getElementById('histList');
+    ul.innerHTML = '';
+    if (state.history.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'text-slate-500 italic';
+      li.textContent = '履歴なし';
+      ul.appendChild(li);
+      return;
+    }
+    state.history.forEach((h, i) => {
+      const li = document.createElement('li');
+      li.className = 'bg-slate-700/40 rounded p-2 flex justify-between items-start gap-2';
+      const t = new Date(h.ts);
+      const ts = `${t.getMonth()+1}/${t.getDate()} ${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}`;
+      const toneClass = h.tone === 'pos' ? 'text-emerald-300' : h.tone === 'neg' ? 'text-rose-300' : 'text-amber-200';
+      li.innerHTML = `<div class="flex-1 min-w-0">
+        <div class="text-xs text-slate-400">${ts}</div>
+        <div class="text-sm truncate" title="${escapeHtml(h.q)}">Q: ${escapeHtml(h.q)}</div>
+        <div class="text-sm font-semibold ${toneClass}">A: ${escapeHtml(h.a)}</div>
+      </div>`;
+      const btns = document.createElement('div');
+      btns.className = 'flex flex-col gap-1';
+      const favB = document.createElement('button');
+      favB.type = 'button';
+      favB.className = 'text-xs bg-amber-600 hover:bg-amber-500 rounded px-2 py-0.5';
+      favB.textContent = '★';
+      favB.title = 'お気に入りに追加';
+      favB.addEventListener('click', () => addFav(h));
+      const delB = document.createElement('button');
+      delB.type = 'button';
+      delB.className = 'text-xs bg-rose-600 hover:bg-rose-500 rounded px-2 py-0.5';
+      delB.textContent = '✕';
+      delB.title = '削除';
+      delB.addEventListener('click', () => {
+        state.history.splice(i, 1);
+        saveState();
+        renderHistory();
+      });
+      btns.appendChild(favB);
+      btns.appendChild(delB);
+      li.appendChild(btns);
+      ul.appendChild(li);
+    });
+  }
+
+  function addFav(h) {
+    if (state.favorites.length >= 10) {
+      alert('お気に入りは最大 10 件です。');
+      return;
+    }
+    if (state.favorites.some(f => f.ts === h.ts && f.q === h.q && f.a === h.a)) {
+      alert('既にお気に入りに追加されています。');
+      return;
+    }
+    state.favorites.unshift({ ...h });
+    saveState();
+    renderFav();
+  }
+
+  function renderFav() {
+    document.getElementById('favCount').textContent = state.favorites.length;
+    const ul = document.getElementById('favList');
+    ul.innerHTML = '';
+    if (state.favorites.length === 0) {
+      const li = document.createElement('li');
+      li.className = 'text-slate-500 italic';
+      li.textContent = 'お気に入りなし';
+      ul.appendChild(li);
+      return;
+    }
+    state.favorites.forEach((h, i) => {
+      const li = document.createElement('li');
+      li.className = 'bg-slate-700/40 rounded p-2 flex justify-between items-start gap-2';
+      const toneClass = h.tone === 'pos' ? 'text-emerald-300' : h.tone === 'neg' ? 'text-rose-300' : 'text-amber-200';
+      li.innerHTML = `<div class="flex-1 min-w-0">
+        <div class="text-sm truncate" title="${escapeHtml(h.q)}">Q: ${escapeHtml(h.q)}</div>
+        <div class="text-sm font-semibold ${toneClass}">A: ${escapeHtml(h.a)}</div>
+      </div>`;
+      const delB = document.createElement('button');
+      delB.type = 'button';
+      delB.className = 'text-xs bg-rose-600 hover:bg-rose-500 rounded px-2 py-0.5';
+      delB.textContent = '✕';
+      delB.addEventListener('click', () => {
+        state.favorites.splice(i, 1);
+        saveState();
+        renderFav();
+      });
+      li.appendChild(delB);
+      ul.appendChild(li);
+    });
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  // Presets
+  const presetsEl = document.getElementById('presets');
+  PRESETS.forEach(p => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'bg-indigo-700 hover:bg-indigo-600 rounded px-2 py-1 text-xs';
+    b.textContent = p;
+    b.addEventListener('click', () => {
+      document.getElementById('question').value = p;
+    });
+    presetsEl.appendChild(b);
+  });
+
+  document.getElementById('askBtn').addEventListener('click', ask);
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    document.getElementById('question').value = '';
+  });
+  document.getElementById('clearHist').addEventListener('click', () => {
+    if (!confirm('履歴を全削除します。よろしいですか？')) return;
+    state.history = [];
+    saveState();
+    renderHistory();
+  });
+  document.getElementById('clearFav').addEventListener('click', () => {
+    if (!confirm('お気に入りを全削除します。よろしいですか？')) return;
+    state.favorites = [];
+    saveState();
+    renderFav();
+  });
+
+  document.getElementById('question').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      ask();
+    }
+  });
+
+  renderHistory();
+  renderFav();
+})();
+</script>
+</body>
+</html>
